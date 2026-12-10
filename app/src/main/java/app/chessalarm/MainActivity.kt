@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity() {
         // While an alarm rings, the app opens on the ringing screen.
         if (RingController.state.value?.finished == null && (RingController.state.value != null || AppStore.activeRing(this) != null)) {
             startActivity(Intent(this, RingingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } else if (app.chessalarm.alarm.StillAwakeController.isAsking()) {
+            // A still-awake check is waiting for an answer: go straight to it.
+            startActivity(Intent(this, app.chessalarm.ring.StillAwakeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -305,11 +308,6 @@ private fun App(toggleFromWidget: Long?) {
                     onChange = { s ->
                         val widgetChanged = s.widgetEnabled != data.settings.widgetEnabled
                         AppStore.update(activity) { it.copy(settings = s) }
-                        if (!s.stillAwakeCheck && data.settings.stillAwakeCheck) {
-                            // Turning the check off ends any series in progress.
-                            AlarmScheduler.cancelStillAwake(activity)
-                            AppStore.update(activity) { it.copy(stillAwakeRemaining = 0) }
-                        }
                         if (widgetChanged) NextAlarmWidget.setEnabled(activity, s.widgetEnabled)
                         AlarmScheduler.scheduleBedtime(activity)
                     },
@@ -328,6 +326,15 @@ private fun App(toggleFromWidget: Long?) {
                     onSpotifyLogin = ::spotifyLogin,
                     onSpotifyLogout = { SpotifyAccount.logout(activity) },
                     onCopy = activity::copy,
+                    stillAwakeSeries = data.stillAwakeSeries,
+                    onPracticeCheck = { app.chessalarm.ring.StillAwakeActivity.practice(activity) },
+                    // A running check can't be switched off half asleep: cancelling it needs a puzzle.
+                    onCancelCheck = {
+                        push(Screen.Gate("Solve a puzzle to cancel the running still-awake check.") {
+                            pop()
+                            app.chessalarm.alarm.StillAwakeController.cancel(activity)
+                        })
+                    },
                 )
                 Screen.Stats -> StatsScreen(data.stats, data.settings.statsEnabled) { pop() }
                 Screen.Onboarding -> OnboardingScreen(

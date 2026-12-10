@@ -69,6 +69,19 @@ class ScreenshotTest {
         StatsScreen(Stats(solved = 23, totalSolveMs = 23 * 41_000L, streak = 6, bestStreak = 11), true) {}
     }
 
+    @Test fun stillAwakeCheck() {
+        for (task in app.chessalarm.data.AnswerTask.entries) {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            app.chessalarm.data.AppStore.init(ctx)
+            app.chessalarm.data.AppStore.update(ctx) { it.copy(settings = it.settings.copy(stillAwake = it.settings.stillAwake.copy(answer = task))) }
+            val intent = android.content.Intent(ctx, app.chessalarm.ring.StillAwakeActivity::class.java).putExtra("practice", true)
+            androidx.test.core.app.ActivityScenario.launch<app.chessalarm.ring.StillAwakeActivity>(intent).use { sc ->
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                sc.onActivity { a -> a.window.decorView.captureRoboImage("build/screenshots/6_check_${task.name.lowercase()}.png") }
+            }
+        }
+    }
+
     @Test fun ringing() {
         val text = listOf("src/main/assets/puzzles.json", "app/src/main/assets/puzzles.json").map(::File).first { it.exists() }.readText()
         val p = PuzzleParser.parse(text).first { it.theme == "mateIn2" && it.rating > 1500 }

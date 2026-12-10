@@ -21,9 +21,7 @@ object AlarmScheduler {
     private const val TAG = "AlarmScheduler"
 
     const val ACTION_FIRE = "app.chessalarm.action.FIRE"
-    const val ACTION_STILL_AWAKE_PROMPT = "app.chessalarm.action.STILL_AWAKE_PROMPT"
-    const val ACTION_STILL_AWAKE_TIMEOUT = "app.chessalarm.action.STILL_AWAKE_TIMEOUT"
-    const val ACTION_IM_UP = "app.chessalarm.action.IM_UP"
+    const val ACTION_STILL_AWAKE_DUE = "app.chessalarm.action.STILL_AWAKE_DUE"
     const val ACTION_BEDTIME = "app.chessalarm.action.BEDTIME"
     const val ACTION_ESCAPE_WARNING = "app.chessalarm.action.ESCAPE_WARNING"
 
@@ -32,8 +30,7 @@ object AlarmScheduler {
 
     const val TEST_ALARM_ID = -1L
 
-    private const val RC_STILL_AWAKE_PROMPT = 1_000_001
-    private const val RC_STILL_AWAKE_TIMEOUT = 1_000_002
+    private const val RC_STILL_AWAKE = 1_000_001
     private const val RC_BEDTIME = 1_000_003
     private const val RC_ESCAPE = 1_000_004
     private const val RC_TEST = 1_000_005
@@ -116,18 +113,16 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    fun scheduleStillAwakePrompt(context: Context, delayMs: Long) {
-        setExact(context, System.currentTimeMillis() + delayMs, helperIntent(context, ACTION_STILL_AWAKE_PROMPT, RC_STILL_AWAKE_PROMPT))
-    }
-
-    fun scheduleStillAwakeTimeout(context: Context, delayMs: Long) {
-        // setAlarmClock so the re-ring is as reliable as a real alarm.
-        setAlarmClock(context, System.currentTimeMillis() + delayMs, helperIntent(context, ACTION_STILL_AWAKE_TIMEOUT, RC_STILL_AWAKE_TIMEOUT))
+    /**
+     * The single wake-up that drives the still-awake check. setAlarmClock (not an inexact or
+     * rate-limited alarm) so Doze can't delay it.
+     */
+    fun scheduleStillAwake(context: Context, atMs: Long) {
+        setAlarmClock(context, atMs, helperIntent(context, ACTION_STILL_AWAKE_DUE, RC_STILL_AWAKE))
     }
 
     fun cancelStillAwake(context: Context) {
-        am(context).cancel(helperIntent(context, ACTION_STILL_AWAKE_PROMPT, RC_STILL_AWAKE_PROMPT))
-        am(context).cancel(helperIntent(context, ACTION_STILL_AWAKE_TIMEOUT, RC_STILL_AWAKE_TIMEOUT))
+        am(context).cancel(helperIntent(context, ACTION_STILL_AWAKE_DUE, RC_STILL_AWAKE))
     }
 
     // ------------------------------------------------------------------- bedtime + escape warning

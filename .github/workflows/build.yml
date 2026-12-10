@@ -53,10 +53,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Release notes: the newest section of CHANGELOG.md, plus install instructions.
+          awk '/^## /{n++} n==1' CHANGELOG.md > notes.md
+          printf '\n---\nDownload **chess-alarm.apk** below on your Android phone (Android 8.0+) and open it to install. Updates install over the old version and keep your alarms. Built from %s.\n' "${GITHUB_SHA::7}" >> notes.md
           gh release create "v1.0.${GITHUB_RUN_NUMBER}" chess-alarm.apk \
             --target "${GITHUB_SHA}" \
             --title "Chess Alarm 1.0.${GITHUB_RUN_NUMBER}" \
-            --notes "Built from ${GITHUB_SHA::7}. Download chess-alarm.apk on your Android phone (Android 8.0+) and open it to install." \
+            --notes-file notes.md \
             --latest
 
       - name: Upload test reports

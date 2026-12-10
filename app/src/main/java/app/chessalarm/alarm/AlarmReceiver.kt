@@ -33,27 +33,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmService.start(context, id, kind)
                 AlarmScheduler.rescheduleAll(context)
             }
-            AlarmScheduler.ACTION_STILL_AWAKE_PROMPT -> {
-                if (!AppStore.current.settings.stillAwakeCheck) {
-                    AppStore.update(context) { it.copy(stillAwakeRemaining = 0) }
-                    return
-                }
-                val sa = AppStore.current.settings.stillAwake
-                AppStore.update(context) { it.copy(stillAwakeRemaining = (it.stillAwakeRemaining - 1).coerceAtLeast(0)) }
-                Notifications.showStillAwake(context, sa.responseSec)
-                AlarmScheduler.scheduleStillAwakeTimeout(context, sa.responseSec * 1000L)
-            }
-            AlarmScheduler.ACTION_IM_UP -> {
-                AlarmScheduler.cancelStillAwake(context)
-                Notifications.cancel(context, Notifications.ID_STILL_AWAKE)
-                if (AppStore.current.stillAwakeRemaining > 0 && AppStore.current.settings.stillAwakeCheck) {
-                    AlarmScheduler.scheduleStillAwakePrompt(context, AppStore.current.settings.stillAwake.delayMin * 60_000L)
-                }
-            }
-            AlarmScheduler.ACTION_STILL_AWAKE_TIMEOUT -> {
-                Notifications.cancel(context, Notifications.ID_STILL_AWAKE)
-                AlarmService.start(context, AlarmScheduler.TEST_ALARM_ID - 1, RingKind.STILL_AWAKE)
-            }
+            AlarmScheduler.ACTION_STILL_AWAKE_DUE -> StillAwakeController.onDue(context)
             AlarmScheduler.ACTION_BEDTIME -> {
                 val data = AppStore.current
                 val next = AlarmTime.nextOf(data.alarms, ZonedDateTime.now())
@@ -90,6 +70,8 @@ class BootReceiver : BroadcastReceiver() {
         AppStore.init(context)
         Log.i("BootReceiver", "onReceive ${intent.action}")
         AlarmScheduler.rescheduleAll(context)
+        // A still-awake check survives reboots and clock changes: put its wake-up back and catch up.
+        StillAwakeController.recover(context)
         when (intent.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 val ring = AppStore.activeRing(context)

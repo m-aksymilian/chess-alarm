@@ -21,6 +21,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.chessalarm.alarm.AlarmScheduler
 import app.chessalarm.alarm.Notifications
+import app.chessalarm.alarm.StillAwakeController
 import app.chessalarm.audio.AlarmSoundPlayer
 import app.chessalarm.audio.AlarmVibrator
 import app.chessalarm.audio.VolumeGuard
@@ -32,6 +33,7 @@ import app.chessalarm.data.EscapeEvent
 import app.chessalarm.data.RingKind
 import app.chessalarm.data.SoundChoice
 import app.chessalarm.data.SoundType
+import app.chessalarm.data.StillAwakeConfig
 import app.chessalarm.data.WakeConfig
 import app.chessalarm.puzzle.AdaptiveDifficulty
 import app.chessalarm.puzzle.PuzzlePicker
@@ -190,7 +192,8 @@ class AlarmService : Service() {
         val alarm = data.alarms.firstOrNull { it.id == alarmId }
 
         val stillAwake = kind == RingKind.STILL_AWAKE || kind == RingKind.TEST_STILL_AWAKE
-        val sa = settings.stillAwake
+        // A real re-ring uses the settings frozen when the series started; the test uses current ones.
+        val sa = stillAwakeConfig(kind)
         wake = when {
             kind == RingKind.ALARM && alarm != null -> alarm.wake.applyTo(settings.wake)
             stillAwake -> settings.wake.copy(vibrationPattern = sa.vibrationPattern)
@@ -307,7 +310,7 @@ class AlarmService : Service() {
                 version = version,
                 phase = m.phase,
                 canMute = m.canMute,
-                skippable = (r.kind == RingKind.STILL_AWAKE || r.kind == RingKind.TEST_STILL_AWAKE) && settings.stillAwake.skippable,
+                skippable = (r.kind == RingKind.STILL_AWAKE || r.kind == RingKind.TEST_STILL_AWAKE) && stillAwakeConfig(r.kind).skippable,
                 testMode = r.kind == RingKind.TEST_SEQUENCE || r.kind == RingKind.TEST_STILL_AWAKE,
                 emergencyEnabled = settings.emergencyExitEnabled,
                 emergencyCode = settings.emergencyCode,
@@ -436,7 +439,7 @@ class AlarmService : Service() {
         val r = ring ?: return
         val allowed = when (reason) {
             EndReason.SKIPPED -> (r.kind == RingKind.STILL_AWAKE || r.kind == RingKind.TEST_STILL_AWAKE) &&
-                AppStore.current.settings.stillAwake.skippable
+                stillAwakeConfig(r.kind).skippable
             EndReason.TEST_ENDED -> r.kind == RingKind.TEST_SEQUENCE || r.kind == RingKind.TEST_STILL_AWAKE
             else -> false
         }
@@ -510,18 +513,16 @@ class AlarmService : Service() {
             d.copy(stats = stats, adaptiveTarget = target)
         }
         if (counts && reason == EndReason.SOLVED && (alarm?.stillAwakeCheck ?: settings.stillAwakeCheck)) {
-            // Start a new series of checks.
-            AppStore.update(this) { it.copy(stillAwakeRemaining = settings.stillAwake.checks.coerceAtLeast(1)) }
-            AlarmScheduler.scheduleStillAwakePrompt(this, settings.stillAwake.delayMin * 60_000L)
-        } else if (r.kind == RingKind.STILL_AWAKE && reason == EndReason.EMERGENCY_EXIT) {
-            AppStore.update(this) { it.copy(stillAwakeRemaining = 0) }
+            StillAwakeController.start(this)
         } else if (r.kind == RingKind.STILL_AWAKE) {
-            // After a re-ring, carry on with the series if checks are left and the feature is still on.
-            if (AppStore.current.stillAwakeRemaining > 0 && settings.stillAwakeCheck) {
-                AlarmScheduler.scheduleStillAwakePrompt(this, settings.stillAwake.delayMin * 60_000L)
-            }
+            // A missed check's re-ring ended: the series decides what comes next (another check).
+            StillAwakeController.reRingEnded(this, emergencyExit = reason == EndReason.EMERGENCY_EXIT)
         }
     }
+
+    private fun stillAwakeConfig(kind: RingKind): StillAwakeConfig =
+        (if (kind == RingKind.STILL_AWAKE) AppStore.current.stillAwakeSeries?.config else null)
+            ?: AppStore.current.settings.stillAwake
 
     private fun recordEscape(reason: String) {
         if (!AppStore.current.settings.preventEscape) return

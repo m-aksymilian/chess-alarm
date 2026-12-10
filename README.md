@@ -101,7 +101,7 @@ Every stage is adjustable, globally and per alarm, and *Settings › Test the wa
 - Five intensities, from Gentle to Maximum, with smart escalation
 
 **✨ Extras** (each one is a toggle)
-- **Are you still awake?** A few minutes after solving, tap "I'm up", or it rings again: vibration first, then a fade into full blast. Every part is adjustable.
+- **Are you still awake?** A few minutes after solving, a check opens over the lock screen. Prove you're up by typing a code on a shuffled keypad, holding for 3 s or solving a mate in one, or it rings again (vibration first, then a fade into full blast). It survives reboots and force-stops, a missed check never counts as passed, and a running check can only be cancelled with a puzzle. Every part is adjustable.
 - **Adaptive difficulty:** a bit harder after quick solves, easier after slow ones
 - **Wake-up stats:** streak, best streak, average time to solve
 - **Bedtime reminder**, based on your next alarm

@@ -48,7 +48,10 @@ import app.chessalarm.Permissions
 import app.chessalarm.data.Intensity
 import app.chessalarm.data.Settings
 import app.chessalarm.data.SolvingMode
+import app.chessalarm.data.AnswerTask
+import app.chessalarm.data.CheckStage
 import app.chessalarm.data.Stats
+import app.chessalarm.data.StillAwakeSeries
 import app.chessalarm.data.StillAwakeConfig
 import app.chessalarm.data.VibrationPattern
 import app.chessalarm.data.WakeConfig
@@ -79,6 +82,9 @@ fun SettingsScreen(
     onSpotifyLogin: () -> Unit,
     onSpotifyLogout: () -> Unit,
     onCopy: (String) -> Unit,
+    stillAwakeSeries: StillAwakeSeries? = null,
+    onPracticeCheck: () -> Unit = {},
+    onCancelCheck: () -> Unit = {},
 ) {
     val w = settings.wake
     fun wake(f: (WakeOverrides) -> WakeOverrides) = onChange(settings.copy(wake = f(WakeOverrides()).applyTo(w)))
@@ -136,7 +142,7 @@ fun SettingsScreen(
                 }
             }
 
-            StillAwakeSection(settings, onChange, onPickStillAwakeSound, onTestStillAwake)
+            StillAwakeSection(settings, stillAwakeSeries, onChange, onPickStillAwakeSound, onTestStillAwake, onPracticeCheck, onCancelCheck)
 
             Group("Extras") {
                 SwitchRow("Wake-up stats", settings.statsEnabled) { onChange(settings.copy(statsEnabled = it)) }
@@ -179,18 +185,37 @@ fun SettingsScreen(
 @Composable
 private fun StillAwakeSection(
     settings: Settings,
+    series: StillAwakeSeries?,
     onChange: (Settings) -> Unit,
     onPickSound: () -> Unit,
     onTest: () -> Unit,
+    onPractice: () -> Unit,
+    onCancelRunning: () -> Unit,
 ) {
     val sa = settings.stillAwake
     fun set(c: StillAwakeConfig) = onChange(settings.copy(stillAwake = c))
     val on = settings.stillAwakeCheck
+    if (series != null) {
+        val at = Instant.ofEpochMilli(series.dueAtMs).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("H:mm"))
+        Banner(
+            "A check is running",
+            when (series.stage) {
+                CheckStage.WAITING -> "Check ${series.checkNumber} asks at $at."
+                CheckStage.ASKING -> "Check ${series.checkNumber} is asking now. Answer by $at."
+                CheckStage.RINGING -> "You missed a check, so the alarm is ringing."
+            } + " Changes below apply from the next series. Tap to cancel this one (needs a puzzle).",
+            Palette.Accent,
+            onCancelRunning,
+        )
+    }
     Group(
         "Are you still awake?",
-        footer = if (on) "After ${sa.delayMin} min a notification asks you to tap \u201cI\u2019m up\u201d within ${formatSeconds(sa.responseSec)}. " +
-            "If you don\u2019t, it rings again: ${if (sa.vibrationOnlySec > 0) "vibration only for ${formatSeconds(sa.vibrationOnlySec)}, then " else ""}" +
-            "${if (sa.fadeSec > 0) "the sound fades into full blast over ${formatSeconds(sa.fadeSec)}" else "full blast"}. Can be turned off per alarm." else null,
+        footer = if (on) "${sa.delayMin} min after you solve the alarm, a check opens over the lock screen. " +
+            "${sa.answer.label} within ${formatSeconds(sa.responseSec)}, or it rings again: " +
+            "${if (sa.vibrationOnlySec > 0) "vibration only for ${formatSeconds(sa.vibrationOnlySec)}, then " else ""}" +
+            "${if (sa.fadeSec > 0) "the sound fades into full blast over ${formatSeconds(sa.fadeSec)}" else "full blast"}. " +
+            "A missed check never counts as passed, so you get checked again. It survives reboots and force-stops. " +
+            "Can be turned off per alarm." else null,
     ) {
         SwitchRow("Still-awake check", on, "Make sure you didn\u2019t fall back asleep", divider = on) {
             onChange(settings.copy(stillAwakeCheck = it))
@@ -200,8 +225,13 @@ private fun StillAwakeSection(
             SliderRow("Time to answer", sa.responseSec.toFloat(), 15f..300f, formatSeconds(sa.responseSec)) {
                 set(sa.copy(responseSec = (it / 15f).toInt() * 15))
             }
-            SliderRow("Number of checks", sa.checks.toFloat(), 1f..5f, if (sa.checks == 1) "1 check" else "${sa.checks} checks", steps = 3) {
+            ChoiceRow("How to answer", AnswerTask.entries, sa.answer, { it.label }) { set(sa.copy(answer = it)) }
+            GroupRow("Try a practice check", icon = Icons.Play, onClick = onPractice, subtitle = "Nothing rings in practice")
+            SliderRow("Checks to pass", sa.checks.toFloat(), 1f..5f, if (sa.checks == 1) "1 check" else "${sa.checks} checks", steps = 3) {
                 set(sa.copy(checks = it.toInt()))
+            }
+            SliderRow("Give up after", sa.maxMisses.toFloat(), 1f..10f, if (sa.maxMisses == 1) "1 missed check" else "${sa.maxMisses} missed checks", steps = 8) {
+                set(sa.copy(maxMisses = it.toInt()))
             }
             SliderRow("Vibration only first", sa.vibrationOnlySec.toFloat(), 0f..120f,
                 if (sa.vibrationOnlySec == 0) "Off" else formatSeconds(sa.vibrationOnlySec)) { set(sa.copy(vibrationOnlySec = (it / 5f).toInt() * 5)) }

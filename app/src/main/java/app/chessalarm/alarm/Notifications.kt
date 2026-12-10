@@ -72,20 +72,31 @@ object Notifications {
             .build()
             .apply { flags = flags or Notification.FLAG_NO_CLEAR or Notification.FLAG_INSISTENT }
 
-    fun showStillAwake(context: Context, responseSec: Int) {
-        val imUp = PendingIntent.getBroadcast(
-            context, 20, Intent(context, AlarmReceiver::class.java).setAction(AlarmScheduler.ACTION_IM_UP),
+    /**
+     * The still-awake prompt. It has no "I'm up" button on purpose (that could be tapped half
+     * asleep from the lock screen): it opens the check screen, where a real task has to be done.
+     */
+    fun showStillAwakePrompt(context: Context, series: app.chessalarm.data.StillAwakeSeries) {
+        val open = PendingIntent.getActivity(
+            context, 20,
+            Intent(context, app.chessalarm.ring.StillAwakeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val secs = ((series.dueAtMs - System.currentTimeMillis()) / 1000).coerceAtLeast(1)
         val n = builder(context, CHANNEL_STILL_AWAKE)
             .setContentTitle("Are you still awake?")
-            .setContentText("Tap “I’m up” within $responseSec seconds, or the alarm rings again.")
+            .setContentText("Prove it within $secs seconds, or the alarm rings again.")
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(imUp)
-            .setAutoCancel(true)
-            .setTimeoutAfter(responseSec * 1000L + 10_000)
-            .addAction(Notification.Action.Builder(null, "I’m up", imUp).build())
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .setWhen(series.dueAtMs)
+            .setUsesChronometer(true)
+            .apply { if (Build.VERSION.SDK_INT >= 24) setChronometerCountDown(true) }
+            .setTimeoutAfter((series.dueAtMs - System.currentTimeMillis()).coerceAtLeast(1000) + 30_000)
             .build()
         notify(context, ID_STILL_AWAKE, n)
     }

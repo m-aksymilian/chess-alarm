@@ -114,15 +114,27 @@ data class Alarm(
     val adaptiveDifficulty: Boolean? = null,
 )
 
+/** How you prove you're awake when the still-awake check asks. None of them is a one-tap action. */
+@Serializable
+enum class AnswerTask(val label: String) {
+    CODE("Type a code"),
+    HOLD("Hold for 3 seconds"),
+    MATE("Solve a mate in one"),
+}
+
 /** The "Are you still awake?" check: every part of it is configurable. */
 @Serializable
 data class StillAwakeConfig(
-    /** Minutes after solving before the check notification appears. */
+    /** Minutes after solving (or after a re-ring) before the next check asks. */
     val delayMin: Int = 3,
-    /** Seconds you have to tap "I'm up". */
+    /** Seconds you have to answer. */
     val responseSec: Int = 60,
-    /** How many checks in a row (each one after the previous is answered or re-rung). */
+    /** How many checks you must pass. A missed check re-rings and does not count as a pass. */
     val checks: Int = 1,
+    /** How you answer a check. */
+    val answer: AnswerTask = AnswerTask.CODE,
+    /** After this many missed checks (re-rings) in one series, it stops checking. */
+    val maxMisses: Int = 3,
     /** Re-ring: seconds of vibration only before any sound. */
     val vibrationOnlySec: Int = 15,
     /** Re-ring: seconds to fade the sound from [startVolumePercent] into the violent phase (0 = straight to violent). */
@@ -189,11 +201,44 @@ data class AppData(
     val stats: Stats = Stats(),
     val adaptiveTarget: Int? = null,
     val recentPuzzles: List<String> = emptyList(),
-    /** Still-awake checks left in the current series. */
-    val stillAwakeRemaining: Int = 0,
+    /** The running still-awake check, if any. Persisted so reboots and force-stops can't lose it. */
+    val stillAwakeSeries: StillAwakeSeries? = null,
     val spotifyToken: String? = null,
     val spotifyTokenExpiresAt: Long = 0,
     val spotifyUser: String? = null,
+)
+
+@Serializable
+enum class CheckStage {
+    /** Waiting until it's time to ask. */
+    WAITING,
+
+    /** Asking; the answer deadline is running. */
+    ASKING,
+
+    /** The check was missed and the alarm is ringing again. */
+    RINGING,
+}
+
+/**
+ * A series of still-awake checks after an alarm was solved. [config] is a snapshot taken when the
+ * series started, so changing Settings half asleep can't weaken a check that is already running.
+ */
+@Serializable
+data class StillAwakeSeries(
+    val stage: CheckStage,
+    /** WAITING: when to ask. ASKING: the answer deadline. RINGING: when the re-ring started. */
+    val dueAtMs: Long,
+    /** Passed checks still needed. */
+    val passesLeft: Int,
+    /** Checks missed so far (each one re-rang). */
+    val misses: Int = 0,
+    /** 1-based number of the current check. */
+    val checkNumber: Int = 1,
+    val startedAtMs: Long,
+    /** Seeds the code / puzzle of each check, so it stays the same if the screen is reopened. */
+    val seed: Long,
+    val config: StillAwakeConfig,
 )
 
 /** Why the ringing screen was shown. */

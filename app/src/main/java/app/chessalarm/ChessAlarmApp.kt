@@ -17,6 +17,8 @@ class ChessAlarmApp : Application() {
         Notifications.ensureChannels(this)
         recoverUnfinishedRing()
         runCatching { AlarmScheduler.rescheduleAll(this) }
+        // Also catches a check whose wake-up was lost to a force-stop.
+        runCatching { app.chessalarm.alarm.StillAwakeController.recover(this) }
     }
 
     /**
