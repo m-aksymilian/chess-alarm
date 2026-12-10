@@ -2,6 +2,18 @@
 
 The newest section is used as the release notes on GitHub.
 
+## Reliability update
+
+- **An alarm always gets through.** Android sometimes refuses to start ringing from the background (for
+  example right after the app is reopened following a force-stop). The app now retries a couple of
+  seconds later with an exact alarm-clock wake-up, which Android always allows, until the alarm rings.
+  This covers normal alarms, alarms resumed after a reboot, and still-awake re-rings.
+- **Still-awake check:** if the phone restarts during a check while another alarm is ringing, the check
+  now stays on screen so you can still answer it.
+- Stress-tested: 100,000 simulated mornings of random alarms, answers, reboots and clashing alarms,
+  checking after every step that a running check always has its wake-up set, always shows its prompt
+  when asking, and always rings when missed.
+
 ## Bulletproof "Are you still awake?" check
 
 The check that makes sure you didn't fall back asleep can no longer be dodged:

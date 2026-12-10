@@ -34,6 +34,18 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmScheduler.rescheduleAll(context)
             }
             AlarmScheduler.ACTION_STILL_AWAKE_DUE -> StillAwakeController.onDue(context)
+            AlarmScheduler.ACTION_RING_RETRY -> {
+                if (AlarmService.isRunning) return
+                val kind = runCatching { RingKind.valueOf(intent.getStringExtra(AlarmScheduler.EXTRA_KIND) ?: "") }
+                    .getOrDefault(RingKind.ALARM)
+                AlarmService.start(
+                    context,
+                    intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, 0),
+                    kind,
+                    resume = intent.getBooleanExtra(AlarmScheduler.EXTRA_RESUME, true),
+                    attempt = intent.getIntExtra(AlarmScheduler.EXTRA_ATTEMPT, 1),
+                )
+            }
             AlarmScheduler.ACTION_BEDTIME -> {
                 val data = AppStore.current
                 val next = AlarmTime.nextOf(data.alarms, ZonedDateTime.now())

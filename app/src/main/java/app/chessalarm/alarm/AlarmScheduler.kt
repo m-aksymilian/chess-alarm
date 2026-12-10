@@ -22,6 +22,10 @@ object AlarmScheduler {
 
     const val ACTION_FIRE = "app.chessalarm.action.FIRE"
     const val ACTION_STILL_AWAKE_DUE = "app.chessalarm.action.STILL_AWAKE_DUE"
+    const val ACTION_RING_RETRY = "app.chessalarm.action.RING_RETRY"
+    const val EXTRA_RESUME = "resume"
+    const val EXTRA_ATTEMPT = "attempt"
+    const val MAX_RING_RETRIES = 20
     const val ACTION_BEDTIME = "app.chessalarm.action.BEDTIME"
     const val ACTION_ESCAPE_WARNING = "app.chessalarm.action.ESCAPE_WARNING"
 
@@ -31,6 +35,7 @@ object AlarmScheduler {
     const val TEST_ALARM_ID = -1L
 
     private const val RC_STILL_AWAKE = 1_000_001
+    private const val RC_RING_RETRY = 1_000_006
     private const val RC_BEDTIME = 1_000_003
     private const val RC_ESCAPE = 1_000_004
     private const val RC_TEST = 1_000_005
@@ -119,6 +124,22 @@ object AlarmScheduler {
      */
     fun scheduleStillAwake(context: Context, atMs: Long) {
         setAlarmClock(context, atMs, helperIntent(context, ACTION_STILL_AWAKE_DUE, RC_STILL_AWAKE))
+    }
+
+    /**
+     * Retry starting the ring a moment from now from an alarm-clock broadcast, which Android always
+     * allows to start a foreground service. Backs off a little on repeated failures.
+     */
+    fun scheduleRingRetry(context: Context, alarmId: Long, kind: RingKind, resume: Boolean, attempt: Int) {
+        if (attempt > MAX_RING_RETRIES) return
+        val intent = Intent(context, AlarmReceiver::class.java)
+            .setAction(ACTION_RING_RETRY)
+            .putExtra(EXTRA_ALARM_ID, alarmId)
+            .putExtra(EXTRA_KIND, kind.name)
+            .putExtra(EXTRA_RESUME, resume)
+            .putExtra(EXTRA_ATTEMPT, attempt)
+        val pi = PendingIntent.getBroadcast(context, RC_RING_RETRY, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        setAlarmClock(context, System.currentTimeMillis() + 2000L * attempt.coerceAtMost(5), pi)
     }
 
     fun cancelStillAwake(context: Context) {

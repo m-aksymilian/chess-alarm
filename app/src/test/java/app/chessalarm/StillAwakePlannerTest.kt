@@ -128,6 +128,15 @@ class StillAwakePlannerTest {
         assertEquals(CheckStage.ASKING, wait.series!!.stage)
     }
 
+    @Test fun rebootWhileAskingDuringAnotherAlarmKeepsThePromptAnswerable() {
+        val asking = StillAwakePlanner.due(started(), t0 + 3 * min, false).series!!
+        // Phone restarts after the deadline while another alarm is ringing: wait, but show the prompt again.
+        val step = StillAwakePlanner.recover(asking, asking.dueAtMs + min, ringActive = false, otherAlarmRinging = true)
+        assertEquals(CheckStage.ASKING, step.series!!.stage)
+        assertTrue(step.has(CheckAction.ShowPrompt))
+        assertFalse(step.rings())
+    }
+
     @Test fun earlyWakeUpIsRescheduledNotActedOn() {
         val s = started()
         val step = StillAwakePlanner.due(s, s.dueAtMs - 5 * min, false)

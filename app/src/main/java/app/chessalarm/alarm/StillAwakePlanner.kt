@@ -72,7 +72,9 @@ object StillAwakePlanner {
         if (s.stage != CheckStage.RINGING && now < s.dueAtMs - 1000) return CheckStep(s, listOf(CheckAction.Schedule(s.dueAtMs)))
         if (otherAlarmRinging && s.stage != CheckStage.RINGING) {
             val later = s.copy(dueAtMs = now + POSTPONE_MS)
-            return CheckStep(later, listOf(CheckAction.Schedule(later.dueAtMs)))
+            // While asking, keep the prompt up (a reboot may have removed it) so it can still be answered.
+            val prompt = if (s.stage == CheckStage.ASKING) listOf(CheckAction.ShowPrompt) else emptyList()
+            return CheckStep(later, prompt + CheckAction.Schedule(later.dueAtMs))
         }
         return when (s.stage) {
             CheckStage.WAITING -> {

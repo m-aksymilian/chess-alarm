@@ -61,17 +61,27 @@ class AlarmService : Service() {
         var isRunning = false
             private set
 
-        fun start(context: Context, alarmId: Long, kind: RingKind, resume: Boolean = false) {
+        /** Starts the service. Overridable in tests to simulate Android refusing the start. */
+        internal var starter: (Context, Intent) -> Unit = { c, i -> ContextCompat.startForegroundService(c, i) }
+
+        /**
+         * Starts ringing. If Android refuses to start a foreground service right now (it does from
+         * some background contexts), an exact alarm-clock retry is set a moment later: alarm-clock
+         * broadcasts are always allowed to start it. Returns whether the start went through now.
+         */
+        fun start(context: Context, alarmId: Long, kind: RingKind, resume: Boolean = false, attempt: Int = 0): Boolean {
             val intent = Intent(context, AlarmService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                 .putExtra(AlarmScheduler.EXTRA_KIND, kind.name)
                 .putExtra(EXTRA_RESUME, resume)
-            try {
-                ContextCompat.startForegroundService(context, intent)
+            return try {
+                starter(context, intent)
+                true
             } catch (e: Exception) {
-                Log.e(TAG, "Could not start alarm service", e)
-                // Last resort: the full-screen notification still opens the ringing screen.
+                Log.e(TAG, "Could not start alarm service (attempt $attempt); retrying via alarm clock", e)
+                AlarmScheduler.scheduleRingRetry(context, alarmId, kind, resume, attempt + 1)
+                false
             }
         }
 
@@ -135,7 +145,18 @@ class AlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Always enter the foreground first (the system requires it within seconds).
-        goForeground("Alarm", "Solve the puzzle to stop the alarm")
+        if (!goForeground("Alarm", "Solve the puzzle to stop the alarm")) {
+            // Android wouldn't let us ring from here: retry from an alarm-clock broadcast instead.
+            if (machine?.isDone != false && intent?.action != ACTION_REPOST) {
+                val p = AppStore.activeRing(this)
+                val id = intent?.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, p?.alarmId ?: 0) ?: p?.alarmId ?: 0
+                val k = intent?.getStringExtra(AlarmScheduler.EXTRA_KIND)?.let { runCatching { RingKind.valueOf(it) }.getOrNull() }
+                    ?: p?.kind ?: RingKind.ALARM
+                AlarmScheduler.scheduleRingRetry(this, id, k, resume = true, attempt = 1)
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (intent?.action == ACTION_REPOST) return START_STICKY
         if (machine?.isDone == false) {
@@ -164,7 +185,7 @@ class AlarmService : Service() {
         return START_STICKY
     }
 
-    private fun goForeground(title: String, text: String) {
+    private fun goForeground(title: String, text: String): Boolean {
         val repost = PendingIntent.getService(
             this, 1, Intent(this, AlarmService::class.java).setAction(ACTION_REPOST),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -177,10 +198,17 @@ class AlarmService : Service() {
         }
         try {
             ServiceCompat.startForeground(this, Notifications.ID_RINGING, n, types)
+            return true
         } catch (e: Exception) {
             Log.w(TAG, "systemExempted foreground failed, trying mediaPlayback", e)
+        }
+        return try {
             ServiceCompat.startForeground(this, Notifications.ID_RINGING, n,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not enter the foreground", e)
+            false
         }
     }
 

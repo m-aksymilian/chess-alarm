@@ -40,6 +40,9 @@ class StillAwakeIntegrationTest {
         AppStore.init(ctx)
         AppStore.update(ctx) { it.copy(stillAwakeSeries = null) }
         AppStore.setActiveRing(ctx, null)
+        // AppStore is a process-wide singleton, so app start-up recovery may have acted on the previous
+        // test's state; start every test with an empty service queue.
+        shadowOf(ctx as android.app.Application).clearStartedServices()
     }
 
     @After fun tearDown() {
